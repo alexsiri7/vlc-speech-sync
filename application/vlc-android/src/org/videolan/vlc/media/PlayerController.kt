@@ -9,6 +9,9 @@ import androidx.core.net.toUri
 import androidx.lifecycle.MutableLiveData
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.map
 import org.videolan.BuildConfig
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.RendererItem
@@ -23,11 +26,14 @@ import org.videolan.tools.*
 import org.videolan.vlc.*
 import org.videolan.vlc.gui.dialogs.VideoTracksDialog
 import org.videolan.vlc.gui.dialogs.adapters.VlcTrack
+import org.videolan.vlc.media.delay.AudioFrame
+import org.videolan.vlc.media.delay.AudioSource
 import org.videolan.vlc.media.delay.ContentSubtitles
 import org.videolan.vlc.media.delay.SubtitleCue
 import org.videolan.vlc.media.delay.SubtitleTrack
 import org.videolan.vlc.media.delay.activeSubtitleFile
 import org.videolan.vlc.media.delay.fourccToString
+import org.videolan.vlc.media.delay.readMediaAudio
 import org.videolan.vlc.media.delay.readSubtitleCues
 import org.videolan.vlc.repository.EqualizerRepository
 import org.videolan.vlc.repository.SlaveRepository
@@ -204,6 +210,20 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
         val tracks = getSpuTracks().orEmpty().map { SubtitleTrack(it.getId(), it.getName(), fourccs[it.getId()]?.let(::fourccToString)) }
         val file = activeSubtitleFile(tracks, getSpuTrack(), files) ?: return null
         return readSubtitleCues(context, file.toUri(), settings.getString(KEY_SUBTITLE_TEXT_ENCODING, ""), settings.getString(HTTP_USER_AGENT, null))
+    }
+
+    /**
+     * Read the audio of the playing media at [uri] from the current playback time on.
+     *
+     * The frames are dated with the viewer's audio delay, by when the viewer hears them. See [readMediaAudio] for when it fails.
+     */
+    fun readAudioFromNow(uri: Uri): Flow<AudioFrame> {
+        val audioDelayUs = getAudioDelay()
+        val startMs = (mediaplayer.time - audioDelayUs / 1000).coerceAtLeast(0L)
+        val source = AudioSource(uri, startMs, mediaplayer.position, getAudioTrack().takeIf { it != "-1" }, settings.getString(HTTP_USER_AGENT, null), getTitleIdx())
+        return readMediaAudio(context, source)
+                .dropWhile { it.timeUs < startMs * 1000 }
+                .map { AudioFrame(it.timeUs + audioDelayUs, it.sampleRate, it.samples) }
     }
 
     fun getSpuTracksCount() = if (!mediaplayer.isReleased && mediaplayer.hasMedia()) mediaplayer.getSpuTracksCount() else 0

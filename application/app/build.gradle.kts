@@ -22,6 +22,8 @@ android {
                 "lib/x86/libc++_shared.so",
                 "lib/x86_64/libc++_shared.so"
             )
+            // JNA ships these, VLC does not
+            excludes += listOf("lib/armeabi/**", "lib/mips/**", "lib/mips64/**")
         }
         resources {
             excludes += listOf("META-INF/INDEX*", "META-INF/io.netty*", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")

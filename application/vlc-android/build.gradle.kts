@@ -273,6 +273,7 @@ dependencies {
 
     implementation(libs.konfetti.xml)
     implementation(libs.zxing.core)
+    implementation(variantOf(libs.jna) { artifactType("aar") })
     implementation(libs.androidx.palette.ktx)
     implementation(libs.colorpicker)
 

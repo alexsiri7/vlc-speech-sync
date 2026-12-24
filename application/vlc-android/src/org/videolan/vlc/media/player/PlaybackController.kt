@@ -31,7 +31,6 @@ import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.MainThread
-import androidx.core.net.toUri
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +78,7 @@ import org.videolan.vlc.util.FileUtils
 import org.videolan.vlc.util.FontCache
 import org.videolan.vlc.util.setResumeProgram
 import org.videolan.vlc.util.updateNextProgramAfterThumbnailGeneration
+import org.videolan.vlc.util.withTitle
 
 /**
  * Manages playback lifecycle execution, mode switching, and LibVLC player controls.
@@ -274,8 +274,7 @@ class PlaybackController(
             if (!playlistManager.isBenchmark && AndroidDevices.isTv && isVideoPlaying) {
                 VideoPlayerActivity.startOpened(ctx, mw.uri, playlistManager.currentIndex)
             }
-            val title = mw.getMetaLong(MediaWrapper.META_TITLE)
-            if (title > 0) uri = "$uri#$title".toUri()
+            uri = uri.withTitle(mw.getMetaLong(MediaWrapper.META_TITLE))
 
             val start: Long
             if (isVideoPlaying) {

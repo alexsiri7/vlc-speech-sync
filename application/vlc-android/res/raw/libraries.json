@@ -46,6 +46,11 @@
       "license"  : "harfbuzz"
     },
     {
+      "title"    : "JNA",
+      "copyright": "Copyright © 2007-2015 Timothy Wall\nCopyright © 2007 Wayne Meissner\nCopyright © 2017-2024 Matthias Bläsing",
+      "license"  : "lgpl2.1"
+    },
+    {
       "title"    : "Konfetti",
       "copyright": "Copyright © 2017 Dion Segijn",
       "license"  : "isc"

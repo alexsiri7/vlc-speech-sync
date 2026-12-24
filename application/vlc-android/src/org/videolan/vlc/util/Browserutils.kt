@@ -21,6 +21,7 @@
 package org.videolan.vlc.util
 
 import android.net.Uri
+import androidx.core.net.toUri
 import org.videolan.medialibrary.MLServiceLocator
 import org.videolan.medialibrary.interfaces.media.MediaWrapper
 import org.videolan.medialibrary.media.MediaLibraryItem
@@ -58,6 +59,9 @@ fun Uri.isOTG() = this.path?.startsWith("/mnt") == true
 fun Uri.isSD() = this.path != null && this.path?.startsWith("/storage") == true && this.path?.startsWith(AndroidDevices.EXTERNAL_PUBLIC_DIRECTORY) == false
 fun String?.isSchemeSMB() = this == "smb"
 fun String?.isSchemeFD() = this == "fd"
+
+/** The address libvlc needs to open a disc at [title]. Title 0 cannot be asked for: libvlc then opens the default title. */
+fun Uri.withTitle(title: Long): Uri = if (title > 0) "$this#$title".toUri() else this
 
 fun String.isMissing() = this == "missing://"
 
