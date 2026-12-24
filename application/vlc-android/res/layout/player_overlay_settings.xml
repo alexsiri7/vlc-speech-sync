@@ -211,5 +211,102 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/delay_apply_all" />
 
+    <com.google.android.material.button.MaterialButton
+            android:id="@+id/speech_sync_start"
+            style="@style/Widget.MaterialComponents.Button.TextButton.Dialog.Icon"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:text="@string/speech_sync_start"
+            android:textColor="@color/white"
+            android:visibility="gone"
+            app:backgroundTint="@color/player_delay_button_background_tint"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/delay_apply_bt" />
+
+    <TextView
+            android:id="@+id/speech_sync_message"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/video_list_length_bg"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="3"
+            android:paddingLeft="10dp"
+            android:paddingTop="4dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="4dp"
+            android:textColor="@color/white"
+            android:textSize="16sp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/speech_sync_start"
+            tools:text="Listening for speech…" />
+
+    <com.google.android.material.button.MaterialButton
+            android:id="@+id/speech_sync_previous"
+            style="@style/Widget.MaterialComponents.Button.TextButton.Dialog.Icon"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="4dp"
+            android:text="@string/previous"
+            android:textColor="@color/white"
+            android:visibility="gone"
+            app:backgroundTint="@color/player_delay_button_background_tint"
+            app:layout_constraintEnd_toStartOf="@+id/speech_sync_next"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/speech_sync_message" />
+
+    <com.google.android.material.button.MaterialButton
+            android:id="@+id/speech_sync_next"
+            style="@style/Widget.MaterialComponents.Button.TextButton.Dialog.Icon"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="8dp"
+            android:text="@string/next"
+            android:textColor="@color/white"
+            android:visibility="gone"
+            app:backgroundTint="@color/player_delay_button_background_tint"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/speech_sync_previous"
+            app:layout_constraintTop_toBottomOf="@+id/speech_sync_message" />
+
+    <com.google.android.material.button.MaterialButton
+            android:id="@+id/speech_sync_cancel"
+            style="@style/Widget.MaterialComponents.Button.TextButton.Dialog.Icon"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="4dp"
+            android:text="@string/cancel"
+            android:textColor="@color/white"
+            android:visibility="gone"
+            app:backgroundTint="@color/player_delay_button_background_tint"
+            app:layout_constraintEnd_toStartOf="@+id/speech_sync_confirm"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/speech_sync_previous" />
+
+    <com.google.android.material.button.MaterialButton
+            android:id="@+id/speech_sync_confirm"
+            style="@style/Widget.MaterialComponents.Button.TextButton.Dialog.Icon"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="8dp"
+            android:text="@string/done"
+            android:textColor="@color/white"
+            android:visibility="gone"
+            app:backgroundTint="@color/player_delay_button_background_tint"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/speech_sync_cancel"
+            app:layout_constraintTop_toBottomOf="@+id/speech_sync_previous" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

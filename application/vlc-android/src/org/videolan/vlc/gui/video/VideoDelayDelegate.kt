@@ -36,6 +36,8 @@ import android.widget.TextView
 import androidx.appcompat.widget.ViewStubCompat
 import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.Observer
 import com.google.android.material.animation.ArgbEvaluatorCompat
 import com.google.android.material.button.MaterialButton
 import org.videolan.tools.AUDIO_DELAY_GLOBAL
@@ -52,6 +54,7 @@ import org.videolan.vlc.gui.helpers.UiTools
 import org.videolan.vlc.gui.video.VideoPlayerActivity.Companion.KEY_BLUETOOTH_DELAY
 import org.videolan.vlc.interfaces.IPlaybackSettingsController
 import org.videolan.vlc.media.DelayValues
+import org.videolan.vlc.media.control.SpeechSyncState
 import org.videolan.vlc.util.isTalkbackIsEnabled
 
 private const val DELAY_DEFAULT_VALUE = 50000L
@@ -79,6 +82,9 @@ class VideoDelayDelegate(private val player: VideoPlayerActivity) : View.OnClick
     private lateinit var delayApplyAll: MaterialButton
     private lateinit var delayApplyBt: MaterialButton
     private lateinit var close: ImageView
+    private lateinit var speechSyncMessage: TextView
+    private lateinit var speechSyncButtons: Map<Int, MaterialButton>
+    private val speechSyncObserver = Observer<SpeechSyncState> { showSpeechSync(it) }
 
     /**
      * Instantiate all the views, set their click listeners and shows the view.
@@ -103,6 +109,9 @@ class VideoDelayDelegate(private val player: VideoPlayerActivity) : View.OnClick
             delayApplyAll = player.findViewById(R.id.delay_apply_all)
             delayApplyBt = player.findViewById(R.id.delay_apply_bt)
             close = player.findViewById(R.id.close)
+            speechSyncMessage = player.findViewById(R.id.speech_sync_message)
+            speechSyncButtons = listOf(R.id.speech_sync_start, R.id.speech_sync_previous, R.id.speech_sync_next, R.id.speech_sync_cancel, R.id.speech_sync_confirm)
+                    .associateWith { player.findViewById<MaterialButton>(it).apply { setOnClickListener(this@VideoDelayDelegate) } }
         }
         delayFirstButton.text = if (playbackSetting == IPlaybackSettingsController.DelayState.AUDIO) player.getString(R.string.audio_delay_start) else player.getString(R.string.subtitle_delay_first)
         delaySecondButton.text = if (playbackSetting == IPlaybackSettingsController.DelayState.AUDIO) player.getString(R.string.audio_delay_end) else player.getString(R.string.subtitle_delay_end)
@@ -127,6 +136,10 @@ class VideoDelayDelegate(private val player: VideoPlayerActivity) : View.OnClick
         playbackSettingPlus.requestFocus()
         initPlaybackSettingInfo()
         if (playbackSetting == IPlaybackSettingsController.DelayState.AUDIO) delayApplyAll.setVisible() else delayApplyAll.setGone()
+        player.service?.playlistManager?.speechSyncController?.let {
+            it.state.observe(player, speechSyncObserver)
+            if (playbackSetting == IPlaybackSettingsController.DelayState.SUBS) it.offer() else it.withdraw()
+        }
         if (player.displayManager.isPrimary) player.overlayDelegate.hideOverlay(fromUser = true, forceTalkback = true)
     }
 
@@ -194,9 +207,40 @@ class VideoDelayDelegate(private val player: VideoPlayerActivity) : View.OnClick
                     UiTools.snacker(player, player.getString(R.string.audio_delay_bt, "${it.audioDelay / 1000L}"))
                 }
             }
+            R.id.speech_sync_start -> {
+                player.handler.removeMessages(VideoPlayerActivity.HIDE_SETTINGS)
+                player.service?.playlistManager?.speechSyncController?.start()
+            }
+            R.id.speech_sync_previous -> player.service?.playlistManager?.speechSyncController?.previousLine()
+            R.id.speech_sync_next -> player.service?.playlistManager?.speechSyncController?.nextLine()
+            R.id.speech_sync_confirm -> player.service?.playlistManager?.speechSyncController?.end()
+            R.id.speech_sync_cancel -> player.service?.playlistManager?.speechSyncController?.cancel()
             R.id.close -> endPlaybackSetting()
 
         }
+    }
+
+    private fun showSpeechSync(state: SpeechSyncState) {
+        val shown = when (state) {
+            SpeechSyncState.Unavailable -> emptySet()
+            SpeechSyncState.Listening -> setOf(R.id.speech_sync_cancel)
+            is SpeechSyncState.Matched -> setOf(R.id.speech_sync_previous, R.id.speech_sync_next, R.id.speech_sync_cancel, R.id.speech_sync_confirm)
+            SpeechSyncState.Ready, SpeechSyncState.NoSpeech, SpeechSyncState.AudioUnreadable -> setOf(R.id.speech_sync_start)
+        }
+        val focused = speechSyncButtons.entries.find { it.value.isFocused }?.key
+        val justMatched = state is SpeechSyncState.Matched && speechSyncButtons[R.id.speech_sync_confirm]?.isVisible == false
+        speechSyncButtons.forEach { (id, button) -> button.isVisible = id in shown }
+        val message = when (state) {
+            SpeechSyncState.Unavailable, SpeechSyncState.Ready -> null
+            SpeechSyncState.Listening -> player.getString(R.string.speech_sync_listening)
+            is SpeechSyncState.Matched -> state.sync.line.text
+            SpeechSyncState.NoSpeech -> player.getString(R.string.speech_sync_no_speech)
+            SpeechSyncState.AudioUnreadable -> player.getString(R.string.speech_sync_unreadable)
+        }
+        speechSyncMessage.text = message
+        speechSyncMessage.isVisible = message != null
+        if (focused != null && (focused !in shown || justMatched)) (speechSyncButtons.values.lastOrNull { it.isVisible } ?: playbackSettingPlus).requestFocus()
+        if (playbackSetting == IPlaybackSettingsController.DelayState.SUBS) player.service?.let { delayInfo.text = "${it.spuDelay / 1000L} ms" }
     }
 
     /**
@@ -253,6 +297,7 @@ class VideoDelayDelegate(private val player: VideoPlayerActivity) : View.OnClick
     override fun endPlaybackSetting() {
         if (playbackSetting == IPlaybackSettingsController.DelayState.OFF) return
         player.service?.let { service ->
+            service.playlistManager.speechSyncController.withdraw()
             service.saveMediaMeta()
             playbackSetting = IPlaybackSettingsController.DelayState.OFF
             playbackSettingMinus.setOnClickListener(null)

@@ -1053,6 +1053,10 @@
     <string name="subtitle_delay_first">Voice heard</string>
     <string name="audio_delay_end">Action seen</string>
     <string name="subtitle_delay_end">Text seen</string>
+    <string name="speech_sync_start">Sync with speech</string>
+    <string name="speech_sync_listening">Listening for speech…</string>
+    <string name="speech_sync_no_speech">No speech found</string>
+    <string name="speech_sync_unreadable">This stream can\'t be synced</string>
     <string name="track_index">Track: %s</string>
     <string name="audio_queue_progress">Progress: %s</string>
     <string name="audio_queue_progress_remaining">Remaining: %s</string>

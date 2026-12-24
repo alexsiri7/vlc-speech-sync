@@ -52,6 +52,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
     var mediaplayer = newMediaPlayer()
         private set
+    internal var discontinuityListener: PlaybackDiscontinuityListener? = null
     var switchToVideo = false
     var seekable = false
     var pausable = false
@@ -108,7 +109,13 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
         }
     }
 
+    /** Tracks can be set from any thread */
+    private fun tracksOrMediaChanged() = launch { discontinuityListener?.onTracksOrMediaChanged() }
+
+    private fun seeking() = launch { discontinuityListener?.onSeek() }
+
     private fun resetPlaybackState(time: Long, duration: Long) {
+        tracksOrMediaChanged()
         seekable = true
         pausable = true
         lastTime = time
@@ -129,11 +136,15 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     }
 
     fun setPosition(position: Float) {
-        if (seekable && mediaplayer.hasMedia() && !mediaplayer.isReleased) mediaplayer.position = position
+        if (!seekable || !mediaplayer.hasMedia() || mediaplayer.isReleased) return
+        seeking()
+        mediaplayer.position = position
     }
 
     fun setTime(time: Long, fast:Boolean = false) {
-        if (seekable && mediaplayer.hasMedia() && !mediaplayer.isReleased) mediaplayer.setTime(time, fast)
+        if (!seekable || !mediaplayer.hasMedia() || mediaplayer.isReleased) return
+        seeking()
+        mediaplayer.setTime(time, fast)
     }
 
     fun isPlaying() = playbackState == PlaybackStateCompat.STATE_PLAYING
@@ -160,7 +171,14 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
     fun setVideoTrack(index: String) = !mediaplayer.isReleased && mediaplayer.hasMedia() && mediaplayer.setVideoTrack(index)
 
-    fun setAudioTrack(index: String) = !mediaplayer.isReleased && mediaplayer.hasMedia() && mediaplayer.setAudioTrack(index)
+    fun setAudioTrack(index: String) = setTrack(index, getAudioTrack()) { setAudioTrack(index) }
+
+    /** Callers also set tracks that do not exist, or the one already [selected]. Neither is a track change. */
+    private fun setTrack(index: String, selected: String, set: MediaPlayer.() -> Boolean): Boolean {
+        val isSet = !mediaplayer.isReleased && mediaplayer.hasMedia() && mediaplayer.set()
+        if (isSet && index != selected) tracksOrMediaChanged()
+        return isSet
+    }
 
     fun unselectTrackType(trackType: VideoTracksDialog.TrackType) {
         val vlcTrackType = when(trackType) {
@@ -168,7 +186,9 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
             VideoTracksDialog.TrackType.AUDIO -> 0
             VideoTracksDialog.TrackType.SPU -> 2
         }
-        if (!mediaplayer.isReleased && mediaplayer.hasMedia()) mediaplayer.unselectTrackType(vlcTrackType)
+        if (mediaplayer.isReleased || !mediaplayer.hasMedia()) return
+        if (trackType != VideoTracksDialog.TrackType.VIDEO) tracksOrMediaChanged()
+        mediaplayer.unselectTrackType(vlcTrackType)
     }
 
     fun setAudioDigitalOutputEnabled(enabled: Boolean) = !mediaplayer.isReleased && mediaplayer.setAudioDigitalOutputEnabled(enabled)
@@ -183,15 +203,21 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
     fun setVideoTrackEnabled(enabled: Boolean) = mediaplayer.setVideoTrackEnabled(enabled)
 
-    fun addSubtitleTrack(path: String, select: Boolean) = mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, path, select)
+    fun addSubtitleTrack(path: String, select: Boolean): Boolean {
+        if (select) tracksOrMediaChanged()
+        return mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, path, select)
+    }
 
-    fun addSubtitleTrack(uri: Uri, select: Boolean) = mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, contentSubtitles.open(uri), select)
+    fun addSubtitleTrack(uri: Uri, select: Boolean): Boolean {
+        if (select) tracksOrMediaChanged()
+        return mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, contentSubtitles.open(uri), select)
+    }
 
     fun getSpuTracks(): Array<out VlcTrack>? = if (!mediaplayer.isReleased && mediaplayer.hasMedia()) mediaplayer.getAllSpuTracks() else emptyArray()
 
     fun getSpuTrack() = if (!mediaplayer.isReleased && mediaplayer.hasMedia()) mediaplayer.getSelectedSpuTrack()?.getId() ?: "-1" else "-1"
 
-    fun setSpuTrack(index: String) = !mediaplayer.isReleased && mediaplayer.hasMedia() && mediaplayer.setSpuTrack(index)
+    fun setSpuTrack(index: String) = setTrack(index, getSpuTrack()) { setSpuTrack(index) }
 
     /**
      * Read the lines of the selected subtitle track.
@@ -339,12 +365,14 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     fun getChapterIdx() = if (!mediaplayer.isReleased) mediaplayer.chapter else -1
 
     fun setChapterIdx(chapter: Int) {
+        seeking()
         if (!mediaplayer.isReleased) mediaplayer.chapter = chapter
     }
 
     fun getTitleIdx() = if (!mediaplayer.isReleased) mediaplayer.title else -1
 
     fun setTitleIdx(title: Int) {
+        tracksOrMediaChanged()
         if (!mediaplayer.isReleased)  mediaplayer.title = title
     }
 
@@ -407,6 +435,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     }
 
     private fun setPlaybackStopped() {
+        tracksOrMediaChanged()
         playbackState = PlaybackStateCompat.STATE_STOPPED
         updateProgress(0L, 0L)
         lastTime = 0L
@@ -426,6 +455,14 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
 const val NO_LENGTH_PROGRESS_MAX = 1000
 class Progress(var time: Long = 0L, var length: Long = 0L)
+
+/** Told on the main thread when playback is about to stop being continuous. */
+interface PlaybackDiscontinuityListener {
+    fun onSeek()
+
+    /** Another audio or subtitle track or another media is about to play, or playback stops. */
+    fun onTracksOrMediaChanged()
+}
 
 internal interface MediaPlayerEventListener {
     suspend fun onEvent(event: MediaPlayer.Event)

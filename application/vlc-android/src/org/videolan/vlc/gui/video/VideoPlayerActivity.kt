@@ -969,6 +969,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
             savedMediaIndex = it.currentIndex
         }
         startedScope.cancel()
+        service?.playlistManager?.speechSyncController?.withdraw()
         LocalBroadcastManager.getInstance(this).unregisterReceiver(serviceReceiver)
 
         unregisterReceiver(btReceiver)

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.videolan.libvlc.RendererItem
@@ -25,6 +26,8 @@ import org.videolan.tools.Settings
 import org.videolan.vlc.BuildConfig
 import org.videolan.vlc.PlaybackService
 import org.videolan.vlc.media.control.ABRepeatController
+import org.videolan.vlc.media.control.SpeechSyncController
+import org.videolan.vlc.media.delay.AudioUnreadableException
 import org.videolan.vlc.media.persistence.PlaybackPersistenceManager
 import org.videolan.vlc.media.persistence.PlaylistLoader
 import org.videolan.vlc.media.persistence.ResumeStatus
@@ -61,7 +64,7 @@ class PlaylistManager(val service: PlaybackService) : PlaylistOrchestrator, Medi
     }
 
     private val medialibrary by lazy(LazyThreadSafetyMode.NONE) { Medialibrary.getInstance() }
-    val player by lazy(LazyThreadSafetyMode.NONE) { PlayerController(service.applicationContext) }
+    val player: PlayerController by lazy(LazyThreadSafetyMode.NONE) { PlayerController(service.applicationContext).also { it.discontinuityListener = speechSyncController } }
     private val settings by lazy(LazyThreadSafetyMode.NONE) { Settings.getInstance(service) }
     private val ctx by lazy(LazyThreadSafetyMode.NONE) { service.applicationContext }
     val persistenceManager by lazy(LazyThreadSafetyMode.NONE) { PlaybackPersistenceManager(settings, medialibrary) }
@@ -104,6 +107,15 @@ class PlaylistManager(val service: PlaybackService) : PlaylistOrchestrator, Medi
     val abRepeatOn: MutableLiveData<Boolean> get() = abRepeatController.abRepeatOn
     val videoStatsOn: MutableLiveData<Boolean> get() = abRepeatController.videoStatsOn
     val delayValue: MutableLiveData<DelayValues> get() = abRepeatController.delayValue
+    val speechSyncController: SpeechSyncController by lazy(LazyThreadSafetyMode.NONE) {
+        SpeechSyncController(
+            scope = this,
+            readCues = { player.readActiveSubtitleCues() },
+            readAudio = { getCurrentMedia()?.let { player.readAudioFromNow(it.uri) } ?: flow { throw AudioUnreadableException("No media") } },
+            getDelay = { player.getSpuDelay() },
+            setDelay = { persistenceManager.setSpuDelay(this, it, player, getCurrentMedia()) }
+        )
+    }
     override val waitForConfirmation: MutableLiveData<WaitConfirmation?> get() = abRepeatController.waitForConfirmation
     override val waitForConfirmationAudio: MutableLiveData<WaitConfirmation?> get() = abRepeatController.waitForConfirmationAudio
 
@@ -248,10 +260,12 @@ class PlaylistManager(val service: PlaybackService) : PlaylistOrchestrator, Medi
     }
 
     fun setAudioDelay(delay: Long) {
+        speechSyncController.end()
         persistenceManager.setAudioDelay(this, delay, player, getCurrentMedia())
     }
 
     fun setSpuDelay(delay: Long) {
+        speechSyncController.end()
         persistenceManager.setSpuDelay(this, delay, player, getCurrentMedia())
     }
 
