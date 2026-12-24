@@ -203,6 +203,7 @@ android {
         }
         getByName("test") {
             java.srcDirs("test", "test-common", if (vlcMajorVersionVal == 4) "vlc4/test" else "vlc3/test")
+            resources.srcDirs("test/resources")
             assets.srcDirs("flavors/debug/assets")
         }
         getByName("androidTest") {
