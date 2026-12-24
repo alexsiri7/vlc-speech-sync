@@ -35,6 +35,9 @@ fun IMedia.getAudioTracks():List<IMedia.AudioTrack> = getTracks(IMedia.Track.Typ
 
 fun IMedia.getAllTracks() = tracks.toList()
 
+/** The fourcc of each subtitle track, by id. */
+fun MediaPlayer.getSpuFourccs(): Map<String, Int> = getTracks(IMedia.Track.Type.Text)?.associate { it.id.toString() to it.fourcc } ?: emptyMap()
+
 fun MediaPlayer.getSelectedVideoTrack(): VlcTrack? {
     return getSelectedTrack(IMedia.Track.Type.Video)?.let { VlcTrackImpl(it) }
 }

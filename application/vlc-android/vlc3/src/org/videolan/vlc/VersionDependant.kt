@@ -2,6 +2,7 @@ package org.videolan.vlc
 
 import android.content.Context
 import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.vlc.gui.dialogs.adapters.VlcTrack
@@ -47,6 +48,22 @@ fun IMedia.getAllTracks(): List<IMedia.Track> {
     return result
 }
 
+private val nativeGetTracks by lazy { Media::class.java.getDeclaredMethod("nativeGetTracks").apply { isAccessible = true } }
+
+/**
+ * The fourcc of each subtitle track, by the position in which libvlc created the track among all those of the media.
+ *
+ * It asks libvlc directly: [IMedia.getTrack] keeps the list of its first call, which misses the subtitles added since then.
+ */
+fun MediaPlayer.getSpuFourccs(): Map<String, Int> {
+    val media = media ?: return emptyMap()
+    try {
+        val tracks = nativeGetTracks.invoke(media) as Array<*>?
+        return tracks.orEmpty().filterIsInstance<IMedia.Track>().filter { it.type == IMedia.Track.Type.Text }.associate { it.id.toString() to it.fourcc }
+    } finally {
+        media.release()
+    }
+}
 
 fun MediaPlayer.getSelectedVideoTrack(): VlcTrack? = currentVideoTrack?.let { VlcTrackImpl(it) }
 

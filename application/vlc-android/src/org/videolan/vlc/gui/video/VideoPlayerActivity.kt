@@ -227,7 +227,6 @@ import org.videolan.vlc.util.ContextOption.CTX_SHARE
 import org.videolan.vlc.util.ContextOption.CTX_STOP_AFTER_THIS
 import org.videolan.vlc.util.DialogDelegate
 import org.videolan.vlc.util.FileUtils
-import org.videolan.vlc.util.FileUtils.getUri
 import org.videolan.vlc.util.FlagSet
 import org.videolan.vlc.util.FrameRateManager
 import org.videolan.vlc.util.IDialogManager
@@ -1192,7 +1191,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
 
         if (data.hasExtra(EXTRA_MRL)) {
             val subtitleUri = data.getStringExtra(EXTRA_MRL)!!.toUri()
-            service?.addSubtitleTrack(getUri(subtitleUri) ?: subtitleUri, false)
+            service?.addSubtitleTrack(subtitleUri, false)
             service?.currentMediaWrapper?.let {
                 SlaveRepository.getInstance(this).saveSlave(it.location, IMedia.Slave.Type.Subtitle, 2, data.getStringExtra(EXTRA_MRL)!!)
             }
@@ -1582,7 +1581,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                 MediaPlayer.Event.Opening -> {
                     forcedTime = -1
                     if (!subtitlesExtraPath.isNullOrEmpty()) {
-                        service.addSubtitleTrack(subtitlesExtraPath!!, true)
+                        service.addSubtitleTrack(FileUtils.getSubtitleUri(subtitlesExtraPath!!), true)
                         subtitlesExtraPath = null
                     }
                 }
@@ -2159,7 +2158,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
     /**
      * External extras:
      * - position (long) - position of the video to start with (in ms)
-     * - subtitles_location (String) - location of a subtitles file to load
+     * - subtitles_location (String) - path or URI of a subtitles file to load
      * - from_start (boolean) - Whether playback should start from start or from resume point
      * - title (String) - video title, will be guessed from file if not set.
      */
@@ -2219,7 +2218,7 @@ open class VideoPlayerActivity : AppCompatActivity(), PlaybackService.Callback, 
                 positionInPlaylist = extras.getInt(PLAY_EXTRA_OPENED_POSITION, -1)
 
                 subtitlesExtraPath = extras.getString(PLAY_EXTRA_SUBTITLES_LOCATION)
-                if (!subtitlesExtraPath.isNullOrEmpty()) service.addSubtitleTrack(subtitlesExtraPath!!, true)
+                if (!subtitlesExtraPath.isNullOrEmpty()) service.addSubtitleTrack(FileUtils.getSubtitleUri(subtitlesExtraPath!!), true)
                 if (intent.hasExtra(PLAY_EXTRA_ITEM_TITLE))
                     itemTitle = extras.getString(PLAY_EXTRA_ITEM_TITLE)
             }

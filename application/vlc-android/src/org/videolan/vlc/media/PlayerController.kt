@@ -23,6 +23,12 @@ import org.videolan.tools.*
 import org.videolan.vlc.*
 import org.videolan.vlc.gui.dialogs.VideoTracksDialog
 import org.videolan.vlc.gui.dialogs.adapters.VlcTrack
+import org.videolan.vlc.media.delay.ContentSubtitles
+import org.videolan.vlc.media.delay.SubtitleCue
+import org.videolan.vlc.media.delay.SubtitleTrack
+import org.videolan.vlc.media.delay.activeSubtitleFile
+import org.videolan.vlc.media.delay.fourccToString
+import org.videolan.vlc.media.delay.readSubtitleCues
 import org.videolan.vlc.repository.EqualizerRepository
 import org.videolan.vlc.repository.SlaveRepository
 import kotlin.math.absoluteValue
@@ -35,6 +41,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
     private val settings by lazy(LazyThreadSafetyMode.NONE) { Settings.getInstance(context) }
     val progress by lazy(LazyThreadSafetyMode.NONE) { MutableLiveData<Progress>().apply { value = Progress() } }
     val speed by lazy(LazyThreadSafetyMode.NONE) { MutableLiveData<Float>().apply { value = 1.0F } }
+    private val contentSubtitles = ContentSubtitles()
     private val slaveRepository by lazy { SlaveRepository.getInstance(context) }
 
     var mediaplayer = newMediaPlayer()
@@ -80,6 +87,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
         mediaplayerEventListener = listener
         resetPlaybackState(time, media.duration)
         mediaplayer.setEventListener(null)
+        contentSubtitles.close()
         withContext(Dispatchers.IO) { if (!mediaplayer.isReleased) mediaplayer.media = media.apply { if (hasRenderer) parse() } }
         mediaplayer.setEventListener(this@PlayerController)
         if (!mediaplayer.isReleased) {
@@ -171,13 +179,32 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
 
     fun addSubtitleTrack(path: String, select: Boolean) = mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, path, select)
 
-    fun addSubtitleTrack(uri: Uri, select: Boolean) = mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, uri, select)
+    fun addSubtitleTrack(uri: Uri, select: Boolean) = mediaplayer.addSlave(IMedia.Slave.Type.Subtitle, contentSubtitles.open(uri), select)
 
     fun getSpuTracks(): Array<out VlcTrack>? = if (!mediaplayer.isReleased && mediaplayer.hasMedia()) mediaplayer.getAllSpuTracks() else emptyArray()
 
     fun getSpuTrack() = if (!mediaplayer.isReleased && mediaplayer.hasMedia()) mediaplayer.getSelectedSpuTrack()?.getId() ?: "-1" else "-1"
 
     fun setSpuTrack(index: String) = !mediaplayer.isReleased && mediaplayer.hasMedia() && mediaplayer.setSpuTrack(index)
+
+    /**
+     * Read the lines of the selected subtitle track.
+     *
+     * @return null when they cannot be read, such as for an embedded track
+     */
+    suspend fun readActiveSubtitleCues(): List<SubtitleCue>? {
+        if (mediaplayer.isReleased) return null
+        val media = mediaplayer.media ?: return null
+        val files = try {
+            media.slaves.orEmpty().filter { it.type == IMedia.Slave.Type.Subtitle }.map { it.uri }
+        } finally {
+            media.release()
+        }
+        val fourccs = mediaplayer.getSpuFourccs()
+        val tracks = getSpuTracks().orEmpty().map { SubtitleTrack(it.getId(), it.getName(), fourccs[it.getId()]?.let(::fourccToString)) }
+        val file = activeSubtitleFile(tracks, getSpuTrack(), files) ?: return null
+        return readSubtitleCues(context, file.toUri(), settings.getString(KEY_SUBTITLE_TEXT_ENCODING, ""), settings.getString(HTTP_USER_AGENT, null))
+    }
 
     fun getSpuTracksCount() = if (!mediaplayer.isReleased && mediaplayer.hasMedia()) mediaplayer.getSpuTracksCount() else 0
 
@@ -203,6 +230,7 @@ class PlayerController(val context: Context) : IVLCVout.Callback, MediaPlayer.Ev
         player.setEventListener(null)
         if (isVideoPlaying()) player.vlcVout.detachViews()
         releaseMedia()
+        contentSubtitles.close()
         launch(Dispatchers.IO) {
             if (BuildConfig.DEBUG) { // Warn if player release is blocking
                 try {

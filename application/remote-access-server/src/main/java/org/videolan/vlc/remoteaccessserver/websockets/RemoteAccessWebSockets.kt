@@ -56,7 +56,6 @@ import org.videolan.vlc.remoteaccessserver.routing.convertToJson
 import org.videolan.vlc.remoteaccessserver.ssl.SecretGenerator
 import org.videolan.vlc.remoteaccessserver.websockets.IncomingMessageType.*
 import org.videolan.vlc.repository.SlaveRepository
-import org.videolan.vlc.util.FileUtils
 import java.util.Calendar
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -268,7 +267,7 @@ object RemoteAccessWebSockets {
             }
             PICK_SUBTITLE -> incomingMessage.stringValue?.let { subtitleMrl ->
                 val subtitleUri = subtitleMrl.toUri()
-                service?.addSubtitleTrack(FileUtils.getUri(subtitleUri) ?: subtitleUri, true)
+                service?.addSubtitleTrack(subtitleUri, true)
                 service?.currentMediaWrapper?.let {
                     SlaveRepository.getInstance(context).saveSlave(it.location, IMedia.Slave.Type.Subtitle, 2, subtitleMrl)
                 }

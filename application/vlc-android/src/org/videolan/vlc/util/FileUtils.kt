@@ -29,6 +29,7 @@ import android.content.res.AssetManager
 import android.database.Cursor
 import android.database.sqlite.SQLiteException
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.util.Log
@@ -370,7 +371,7 @@ object FileUtils {
         return null
     }
 
-    private fun getFileDescriptorFromUri(data: Uri): Uri? {
+    private fun getFileDescriptorFromUri(data: Uri, onOpened: (ParcelFileDescriptor) -> Unit = {}): Uri? {
         try {
             val ctx = AppContextProvider.appContext
             val inputPFD = ctx.contentResolver.openFileDescriptor(data, "r")
@@ -378,6 +379,7 @@ object FileUtils {
                 Log.e(TAG, "getFileDescriptorFromUri: Failed to get parcel file descriptor ")
                 return null
             }
+            onOpened(inputPFD)
             return AndroidUtil.LocationToUri("fd://" + inputPFD.fd)
         } catch (e: Exception) {
             Log.w(TAG, "getFileDescriptorFromUri: ${e.message}")
@@ -385,20 +387,25 @@ object FileUtils {
         return null
     }
 
+    /**
+     * Turn a `content` URI into one that libvlc can open. Any other URI is returned as is.
+     *
+     * @param onDescriptorOpened gets the descriptor behind a returned `fd` URI. Without a reference to it, the garbage collector closes it.
+     */
     @WorkerThread
-    fun getUri(data: Uri?): Uri? {
+    fun getUri(data: Uri?, onDescriptorOpened: (ParcelFileDescriptor) -> Unit = {}): Uri? {
         var uri = data
         val ctx = AppContextProvider.appContext
         if (data != null && data.scheme == "content") {
             try {
                 if (!Permissions.canReadStorage(ctx)) {
-                    uri = getFileDescriptorFromUri(data)
+                    uri = getFileDescriptorFromUri(data, onDescriptorOpened)
                 // Mail-based apps - download the stream to a temporary file and play it
                 } else if (data.host == "com.amaze.filemanager" && data.path != null) {
                     uri = data.path!!.replace("/storage_root", "file://").toUri()
                     uri.let {
                         if (it.path != null && !File(it.path!!).canRead())
-                            uri = getFileDescriptorFromUri(data)
+                            uri = getFileDescriptorFromUri(data, onDescriptorOpened)
                     }
                 } else if (data.authority == "media") {
                     uri = MediaUtils.getContentMediaUri(data)
@@ -410,7 +417,7 @@ object FileUtils {
                     uri = MediaUtils.getContentMediaUri(data)
                     if (uri != null && uri != data)
                         return uri
-                    uri = getFileDescriptorFromUri(data)
+                    uri = getFileDescriptorFromUri(data, onDescriptorOpened)
                 }
             } catch (e: FileNotFoundException) {
                 Log.e(TAG, "${e.message} for $data", e)
@@ -431,6 +438,14 @@ object FileUtils {
         // Media or MMS URI
         }
         Log.i("FileUtils", "Expanding uri: $data to $uri")
+        return uri
+    }
+
+    /** Turn the location of a subtitle file given by another app, a path or a URI, into a URI. */
+    fun getSubtitleUri(location: String): Uri {
+        val uri = location.toUri()
+        // A path may contain a colon, which would pass for a scheme
+        if (location.startsWith("/") || uri.scheme == null) return Uri.fromFile(File(location))
         return uri
     }
 
