@@ -84,7 +84,7 @@ livedata-testing = "1.2.0"
 test-runner = "1.4.0"
 orchestrator = "1.4.2"
 test-core = "1.5.0"
-uiautomator = "2.2.0"
+uiautomator = "2.4.1"
 falcon = "2.2.0"
 screengrab = "2.1.1"
 
