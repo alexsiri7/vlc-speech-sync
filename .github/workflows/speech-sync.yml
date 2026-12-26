@@ -1,0 +1,137 @@
+name: Speech sync
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speech-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The two app builds that upstream's buildsystem/gitlab/.gitlab-ci.yml runs on a merge request
+  build:
+    name: Upstream build (VLC ${{ matrix.vlc }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vlc: 3
+          - vlc: 4
+            remote-access: --main
+            init: -vlc4
+            gradle: -PforceVlc4=true
+    steps:
+      - &checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - &java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build
+        run: |
+          export ANDROID_SDK=$ANDROID_HOME
+          ./buildsystem/compile-remoteaccess.sh --download ${{ matrix.remote-access }}
+          ./buildsystem/compile.sh --init ${{ matrix.init }}
+          ./gradlew assembleDebug ${{ matrix.gradle }}
+
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *java
+      # Upstream's CI runs no unit test, and these do not compile there
+      - name: Remove the tests that are broken upstream
+        working-directory: application/vlc-android/test/org/videolan/vlc
+        run: |
+          rm repository/DirectoryRepositoryTest.kt \
+            repository/ExternalSubRepositoryTest.kt \
+            repository/SlaveRepositoryTest.kt \
+            util/ModelsHelperTest.kt \
+            util/StringsTest.kt \
+            viewmodels/HistoryModelTest.kt \
+            viewmodels/StreamsModelTest.kt \
+            viewmodels/SubtitlesModelTest.kt \
+            viewmodels/browser/FileBrowserModelTest.kt \
+            viewmodels/browser/FilePickerModelTest.kt \
+            viewmodels/browser/NetworkModelTest.kt \
+            viewmodels/browser/StorageModelTest.kt \
+            viewmodels/mobile/AlbumSongsViewModelTest.kt \
+            viewmodels/mobile/PlaylistViewModelTest.kt \
+            viewmodels/mobile/PlaylistsViewModelTest.kt
+      - name: Test
+        run: |
+          export ANDROID_SDK=$ANDROID_HOME
+          ./buildsystem/compile.sh --init
+          ./gradlew :application:vlc-android:testDebugUnitTest --tests 'org.videolan.vlc.media.*' --tests '*SubtitleUriTest' --tests '*SpuFourccsTest'
+
+  emulator:
+    name: Sync on phone and TV emulators
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -r /dev/kvm && test -w /dev/kvm
+          nproc; free -m
+      # The emulator needs 7.2 GB free after the build, whatever its disk-size: it raises a smaller one to 6 GB.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+      - *java
+      - name: Build
+        run: |
+          export ANDROID_SDK=$ANDROID_HOME
+          ./buildsystem/compile.sh --init
+          ./gradlew :application:app:assembleDebug :application:app:assembleDebugAndroidTest
+          ./gradlew --stop
+      - name: Test on a phone
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: aosp_atd
+          arch: x86_64
+          ram-size: 3072M
+          script: |
+            adb logcat -G 16M
+            ./gradlew :application:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.videolan.vlc.sync.AudioFromMediaTest || { adb logcat -d > logcat-phone.txt; exit 1; }
+      # The Android TV image takes 3.2 GB.
+      - name: Free the phone emulator's disk space
+        run: |
+          rm -r ~/.android/avd/test.* "$ANDROID_HOME/system-images/android-30/aosp_atd"
+          df -h /
+      - name: Test on Android TV
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          ram-size: 3072M
+          script: |
+            adb logcat -G 16M
+            ./gradlew :application:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.videolan.vlc.sync.AudioFromMediaTest || { adb logcat -d > logcat-tv.txt; exit 1; }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speech-sync
+          path: |
+            logcat-phone.txt
+            logcat-tv.txt
+            application/app/build/reports/androidTests

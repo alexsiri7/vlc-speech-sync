@@ -1,4 +1,18 @@
-# VLC for Android
+# VLC for Android with speech sync
+
+An unofficial copy of [VLC for Android](https://code.videolan.org/videolan/vlc-android) that adds "Sync with speech" to the subtitle delay controls. It is not made or endorsed by VideoLAN.
+
+When subtitles are off by a constant time, start a sync: the player listens for the next speech and moves the nearest subtitle line there. You can then step to the previous or next line, confirm or cancel, by touch or with a TV remote. No permission is asked for.
+
+- Works with external text subtitles (SRT, ASS, WebVTT and the like), not with embedded tracks.
+- The media is opened a second time while listening. HLS streams, and streams that cannot be opened twice, cannot be synced.
+- Tested on phone and Android TV emulators, not yet on a physical device.
+
+The `speech-sync` branch holds only the feature, as commits on upstream's `master`. `main` adds this section and the checks. The code was written with an AI coding agent.
+
+The rest of this file is upstream's README.
+
+## VLC for Android
 
 This is the official **Android** port of [VLC](https://videolan.org/vlc/).
 
