@@ -13,6 +13,11 @@ concurrency:
   group: speech-sync-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # buildsystem/compile.sh runs "git am", which needs a committer
+  GIT_COMMITTER_NAME: CI
+  GIT_COMMITTER_EMAIL: ci@localhost
+
 jobs:
   # The two app builds that upstream's buildsystem/gitlab/.gitlab-ci.yml runs on a merge request
   build:
